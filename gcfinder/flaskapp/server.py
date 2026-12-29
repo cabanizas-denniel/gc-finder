@@ -1,5 +1,9 @@
 import os
 import sys
+from dotenv import load_dotenv
+
+load_dotenv()
+
 from flask import Flask, request, jsonify, send_file
 from flask_cors import CORS
 import firebase_admin
@@ -38,22 +42,31 @@ def initialize_firebase():
             return firestore.client()
             
         cred_json_str = os.environ.get('FIREBASE_CREDENTIALS_JSON')
+        credentials_path = os.environ.get('GOOGLE_APPLICATION_CREDENTIALS')
+
         if cred_json_str:
             try:
                 cred_dict = json.loads(cred_json_str)
                 cred = credentials.Certificate(cred_dict)
-                logger.info("Firebase initialized with environment credentials")
+                logger.info("Firebase initialized with FIREBASE_CREDENTIALS_JSON")
             except json.JSONDecodeError as e:
                 logger.error(f"Invalid Firebase credentials JSON: {e}")
                 raise
+        elif credentials_path and os.path.exists(credentials_path):
+            cred = credentials.Certificate(credentials_path)
+            logger.info("Firebase initialized with GOOGLE_APPLICATION_CREDENTIALS")
         else:
-            # Fallback to local file if environment variable is not set (for local development)
+            # Fallback to local file in flaskapp/ (for local development only — never commit)
             credentials_file = "gcfinder-database-firebase-adminsdk-fbsvc-0447799241.json"
             if os.path.exists(credentials_file):
                 cred = credentials.Certificate(credentials_file)
                 logger.warning("Firebase initialized with local credentials file")
             else:
-                raise FileNotFoundError("No Firebase credentials found. Set FIREBASE_CREDENTIALS_JSON environment variable or provide local credentials file.")
+                raise FileNotFoundError(
+                    "No Firebase credentials found. Use one of: "
+                    "GOOGLE_APPLICATION_CREDENTIALS (path to service account JSON), "
+                    "FIREBASE_CREDENTIALS_JSON (JSON string), or place the JSON file in flaskapp/."
+                )
 
         firebase_admin.initialize_app(cred)
         return firestore.client()
